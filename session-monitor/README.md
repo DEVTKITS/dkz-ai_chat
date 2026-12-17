@@ -20,8 +20,30 @@ python3 scripts/scan-claude-sessions.py \
     --claude-root ~/.claude \                 # Wurzel der Transkripte
     --out session-monitor/sessions-data.js \  # Ziel fuer den Viewer
     --json /tmp/sessions.json \               # zusaetzlich als reines JSON
-    --repo /pfad/zu/weiterem/repo             # zusaetzliches Repo (wiederholbar)
+    --repo /pfad/zu/weiterem/repo \\          # zusaetzliches Repo (wiederholbar)
+    --merge-from alte-sessions-data.js        # Sessions aus einem frueheren Lauf behalten
 ```
+
+## Automatisch aktualisieren
+
+Claude-Code-Transkripte liegen immer auf **der Maschine, auf der der Chat lief**. Ein Rechner sieht
+also nie die Sessions der anderen, und ein Cloud-Container verliert seine beim Neustart. `--merge-from`
+loest das: der Scanner vereinigt den frischen Scan mit einem frueheren Stand (Sessions per `id`,
+Repos per `path`, der jeweils vollstaendigere Datensatz gewinnt) und rechnet die Ueberlappungen
+danach neu ueber den gesamten Satz. Mehrfaches Mergen ist idempotent.
+
+Damit laeuft eine Aktualisierung immer nach demselben Muster — bisherigen Stand laden, neu scannen,
+dazumergen:
+
+```bash
+python3 scripts/scan-claude-sessions.py \
+    --merge-from session-monitor/sessions-data.js \
+    --out session-monitor/sessions-data.js
+```
+
+Auf dem eigenen Rechner laesst sich das an einen Cronjob oder einen Claude-Code-`SessionStart`-Hook
+haengen; fuer die veroeffentlichte Seite uebernimmt das eine geplante Aufgabe, die den Stand aus dem
+Artifact zieht, neu scannt, mergt und die Seite neu veroeffentlicht.
 
 ## Was angezeigt wird
 

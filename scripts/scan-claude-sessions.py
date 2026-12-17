@@ -230,11 +230,67 @@ def scan_git(repo, max_commits=200):
     }
 
 
-def overlaps(a, b):
-    """True when two sessions were active at the same time (i.e. ran in parallel)."""
-    if not (a["start"] and a["end"] and b["start"] and b["end"]):
-        return False
-    return a["start"] <= b["end"] and b["start"] <= a["end"]
+def load_previous(path):
+    """Read a previously generated sessions-data.js (or raw .json) back into a payload dict.
+
+    Lets an automated refresh keep sessions it can no longer see: Claude Code transcripts live on
+    whichever machine ran the chat, and an ephemeral container only ever sees its own.
+    """
+    try:
+        text = Path(path).read_text(encoding="utf-8")
+    except OSError:
+        return None
+    marker = "window.DKZ_SESSIONS"
+    if marker in text:
+        # Strip the assignment wrapper back off: "window.DKZ_SESSIONS = {...};" -> "{...}"
+        text = text.split(marker, 1)[1].split("=", 1)[-1].strip().rstrip(";").strip()
+    try:
+        payload = json.loads(text)
+    except json.JSONDecodeError:
+        return None
+    return payload if isinstance(payload, dict) else None
+
+
+def newer(a, b):
+    """Of two serialized records, the one that saw more of the session (latest `end` wins)."""
+    if not b:
+        return a
+    if not a:
+        return b
+    return a if (a.get("end") or "") >= (b.get("end") or "") else b
+
+
+def merge_payloads(fresh, previous):
+    """Union fresh scan with a previous payload: sessions by id, repos by path. Fresh data wins ties."""
+    if not previous:
+        return fresh
+
+    sessions = {s["id"]: s for s in previous.get("sessions", []) if isinstance(s, dict) and s.get("id")}
+    for session in fresh["sessions"]:
+        sessions[session["id"]] = newer(session, sessions.get(session["id"]))
+
+    repos = {r["path"]: r for r in previous.get("repos", []) if isinstance(r, dict) and r.get("path")}
+    for repo in fresh["repos"]:
+        repos[repo["path"]] = repo
+
+    fresh["sessions"] = sorted(sessions.values(), key=lambda s: s.get("start") or "")
+    fresh["repos"] = sorted(repos.values(), key=lambda r: r.get("path") or "")
+    return fresh
+
+
+def mark_parallel(sessions):
+    """Recompute, over the merged set, which sessions were active at the same time."""
+    spans = []
+    for session in sessions:
+        spans.append((session, parse_ts(session.get("start")), parse_ts(session.get("end"))))
+    for session, start, end in spans:
+        session["parallelWith"] = [
+            other["short"]
+            for other, o_start, o_end in spans
+            if other["id"] != session["id"]
+            and start and end and o_start and o_end
+            and start <= o_end and o_start <= end
+        ]
 
 
 def serialize(session):
@@ -271,6 +327,11 @@ def main():
     parser.add_argument("--out", default="session-monitor/sessions-data.js")
     parser.add_argument("--json", dest="json_out", default=None, help="also write raw JSON here")
     parser.add_argument("--repo", action="append", default=[], help="extra repo path to include (repeatable)")
+    parser.add_argument(
+        "--merge-from",
+        default=None,
+        help="keep sessions from this earlier sessions-data.js/.json that this machine can no longer see",
+    )
     args = parser.parse_args()
 
     sessions = scan_sessions(args.claude_root)
@@ -278,12 +339,6 @@ def main():
         print(f"No session transcripts found under {args.claude_root}/projects", file=sys.stderr)
 
     ordered = sorted(sessions.values(), key=lambda s: s["start"] or datetime.max.replace(tzinfo=None))
-    for session in ordered:
-        session["parallelWith"] = [
-            other["id"][:8]
-            for other in ordered
-            if other["id"] != session["id"] and overlaps(session, other)
-        ]
 
     repo_paths = {s["cwd"] for s in ordered if s["cwd"]}
     repo_paths.update(args.repo)
@@ -295,6 +350,15 @@ def main():
         "sessions": [serialize(s) for s in ordered],
         "repos": repos,
     }
+
+    if args.merge_from:
+        previous = load_previous(args.merge_from)
+        if previous is None:
+            print(f"Nothing merged: could not read {args.merge_from}", file=sys.stderr)
+        else:
+            payload = merge_payloads(payload, previous)
+
+    mark_parallel(payload["sessions"])
 
     out_path = Path(args.out)
     out_path.parent.mkdir(parents=True, exist_ok=True)
