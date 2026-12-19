@@ -80,3 +80,5 @@ jeder Session. Sie wird lokal erzeugt und nie committet — im Repo liegen nur G
 Der Viewer wird oft direkt per `file://` geöffnet. Ein `fetch()` auf eine lokale `.json` scheitert
 dort an der Same-Origin-Policy (das ist die klassische Ursache für eine weiße Seite), ein
 `<script src>` dagegen nicht. Der Generator schreibt deshalb `window.DKZ_SESSIONS = {...}`.
+
+Uebergabe und lokale Einrichtung: [`../HANDOFF.md`](../HANDOFF.md).

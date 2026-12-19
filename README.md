@@ -79,3 +79,7 @@ Dieses Modul ist Teil von [DEVKiTZ™](https://github.com/7IKED/devkitz-workspac
 ## 📜 Lizenz
 
 MIT © [DEVKiTZ™](https://github.com/7IKED/devkitz-workspace)
+
+## Handoff
+
+Uebergabe fuer beide Seiten (Cloud-Session und eigener Rechner): [`HANDOFF.md`](HANDOFF.md).
