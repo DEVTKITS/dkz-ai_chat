@@ -80,10 +80,13 @@ loescht die Sessions der jeweils anderen Seite.**
 ### A.3 Was in der Cloud automatisch laeuft
 
 - **Artefakt:** <https://claude.ai/artifact/YRq9rGZS8sj3G5kqeV7SZh> (privat, Version 4)
-- **Geplante Aufgabe:** taeglich `43 20 * * *` UTC, gebunden an diese Session.
-  Ablauf pro Lauf: Stand aus dem Artefakt lesen → neu scannen mit `--merge-from` → **pruefen, dass die
-  Session-Zahl nicht gesunken ist** → neu veroeffentlichen. Sinkt sie, wird *nicht* veroeffentlicht.
-- Laeuft alles glatt und hat sich nichts geaendert, gibt es bewusst **keine Meldung**.
+- **Geplante Aufgabe:** taeglich `43 20 * * *` UTC — **am 2026-12-23 abgeschaltet.** Die Seite zeigte
+  in der Cloud immer nur die eine Session dieses Containers, weil hier keine zweite existiert; ein
+  taeglicher Lauf, der nichts Neues findet, ist nutzlos. Der Ablauf bleibt dokumentiert (Stand aus dem
+  Artefakt lesen → neu scannen mit `--merge-from` → pruefen, dass die Session-Zahl nicht gesunken ist
+  → neu veroeffentlichen) und laesst sich jederzeit wieder einschalten.
+- Ebenfalls abgeschaltet: die PR-Beobachtung auf `7iked/dkz-ai_chat#1`.
+- **Sinnvoll wird der Monitor erst auf Seite B**, wo tatsaechlich mehrere Chats parallel laufen.
 
 ### A.4 Was die Cloud-Seite *nicht* kann — ehrlich
 
