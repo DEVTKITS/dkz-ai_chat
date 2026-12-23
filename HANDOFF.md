@@ -80,19 +80,28 @@ loescht die Sessions der jeweils anderen Seite.**
 ### A.3 Was in der Cloud automatisch laeuft
 
 - **Artefakt:** <https://claude.ai/artifact/YRq9rGZS8sj3G5kqeV7SZh> (privat, Version 4)
-- **Geplante Aufgabe:** taeglich `43 20 * * *` UTC — **am 2026-12-23 abgeschaltet.** Die Seite zeigte
-  in der Cloud immer nur die eine Session dieses Containers, weil hier keine zweite existiert; ein
-  taeglicher Lauf, der nichts Neues findet, ist nutzlos. Der Ablauf bleibt dokumentiert (Stand aus dem
-  Artefakt lesen → neu scannen mit `--merge-from` → pruefen, dass die Session-Zahl nicht gesunken ist
-  → neu veroeffentlichen) und laesst sich jederzeit wieder einschalten.
-- Ebenfalls abgeschaltet: die PR-Beobachtung auf `7iked/dkz-ai_chat#1`.
-- **Sinnvoll wird der Monitor erst auf Seite B**, wo tatsaechlich mehrere Chats parallel laufen.
+- **Geplante Aufgabe:** taeglich `43 20 * * *` UTC — seit dem 2026-12-23 auf die **Kontoliste**
+  umgestellt und wieder aktiv. Pro Lauf: Sessionliste des Kontos holen (`list_sessions`, `mine=true`,
+  durchblaettern) → Transkripte dieser Maschine scannen → Kontoliste daruebermischen → pruefen, dass
+  die Zahl nicht unter den letzten Stand faellt (49) → neu veroeffentlichen.
+- Laeuft alles glatt und hat sich nichts geaendert, gibt es bewusst **keine Meldung**.
+- Die PR-Beobachtung auf `7iked/dkz-ai_chat#1` bleibt abgeschaltet.
+
+### A.3b Was die Kontoliste liefert — und was nicht
+
+Sie sieht **alle 49 Sessions** des Kontos, mit Titel, Anlage, letzter Aktivitaet, Status
+(laeuft / wartet auf dich / zur Durchsicht / fertig / fehlgeschlagen), Herkunft und der offenen
+Rueckfrage. Sie liefert **keine** Transkript-Tiefe: keine Tokens, keine Tools, keinen Branch, keinen
+ersten Prompt. Die bekommt eine Session nur dort, wo ihr Transkript liegt; `--link` verschmilzt
+beides zu einem Eintrag.
 
 ### A.4 Was die Cloud-Seite *nicht* kann — ehrlich
 
 | | Status |
 |:--|:--|
-| Deine lokalen Chats sehen | **nein** — Transkripte liegen nur bei dir |
+| Alle Sessions des Kontos auflisten | **ja** — ueber die Kontoliste, seit 2026-12-23 |
+| Transkript-Tiefe deiner lokalen Chats | **nein** — die Transkripte liegen nur bei dir |
+| Auf deinen Rechner zugreifen | **nein** — es ist kein Remote-Control-Ordner freigegeben |
 | VPS / Odysseus / Ollama pruefen | **nein** — aus diesem Container nicht erreichbar |
 | `C:\DEVKiTZ\...`-Pfade pruefen | **nein** |
 | Supabase pruefen | **nein** — keine Credentials, kein Zugang |
