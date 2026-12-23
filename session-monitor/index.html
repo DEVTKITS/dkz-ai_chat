@@ -80,6 +80,13 @@ h2::after { content:''; flex:1; height:1px; background:var(--border) }
 .chip-tool { background:rgba(255,255,255,.06); color:var(--muted) }
 .chip-err { background:rgba(250,30,78,.15); color:var(--accent) }
 .chip-live { background:rgba(0,255,136,.13); color:var(--green) }
+.chip-st-WORKING { background:rgba(0,255,136,.16); color:var(--green) }
+.chip-st-BLOCKED { background:rgba(255,184,0,.16); color:var(--yellow) }
+.chip-st-REVIEW_READY { background:rgba(68,136,255,.14); color:var(--blue) }
+.chip-st-COMPLETED { background:rgba(255,255,255,.07); color:var(--muted) }
+.chip-st-FAILED { background:rgba(250,30,78,.16); color:var(--accent) }
+.card .title { font-size:.84rem; font-weight:600; color:var(--text); margin:8px 0 2px; line-height:1.35 }
+.card .note { font-size:.7rem; color:var(--muted); line-height:1.45; margin-bottom:4px }
 
 /* ═══ Git graph ═══ */
 .repo { margin-bottom:18px }
@@ -173,22 +180,32 @@ function showTip(html, ev) {
 }
 function hideTip() { tip.style.opacity = '0'; }
 
+/* Farbe nach Status: bei Kontodaten gibt es kein Projekt je Session, der Status traegt die Aussage. */
+const STATUS_COLOR = {
+    WORKING: 'var(--green)', BLOCKED: 'var(--yellow)', REVIEW_READY: 'var(--blue)',
+    COMPLETED: '#55555f', FAILED: 'var(--accent)',
+};
+const STATUS_TEXT = {
+    WORKING: 'laeuft gerade', BLOCKED: 'wartet auf dich', REVIEW_READY: 'zur Durchsicht',
+    COMPLETED: 'fertig', FAILED: 'fehlgeschlagen',
+};
+function statusColor(s) { return STATUS_COLOR[s.status] || colorOf(s.project || 'unbekannt'); }
+
 /* ═══════════ Stats ═══════════ */
 function renderStats(d) {
     const s = d.sessions;
     const parallel = s.filter(x => x.parallelWith.length).length;
     const errors = s.reduce((a, x) => a + x.errors.length, 0);
     const tokens = s.reduce((a, x) => a + x.totalTokens, 0);
-    const projects = new Set(s.map(x => x.project).filter(Boolean)).size;
-    const branches = new Set(s.map(x => x.branch).filter(Boolean)).size;
+    const count = st => s.filter(x => x.status === st).length;
 
     const cells = [
-        { n: s.length,        l: 'Sessions' },
-        { n: projects,        l: 'Projekte' },
-        { n: branches,        l: 'Git-Branches' },
-        { n: parallel,        l: 'davon parallel', cls: parallel ? 'ok' : '' },
-        { n: fmtNum(tokens),  l: 'Tokens gesamt' },
-        { n: errors,          l: 'API-Fehler', cls: errors ? 'alert' : '' },
+        { n: s.length,              l: 'Sessions' },
+        { n: count('WORKING'),      l: 'laufen gerade', cls: count('WORKING') ? 'ok' : '' },
+        { n: count('BLOCKED'),      l: 'warten auf dich' },
+        { n: parallel,              l: 'zuletzt gleichzeitig', cls: parallel ? 'ok' : '' },
+        { n: fmtNum(tokens),        l: 'Tokens (wo bekannt)' },
+        { n: count('FAILED') + errors, l: 'Fehler', cls: (count('FAILED') + errors) ? 'alert' : '' },
     ];
     return '<div class="stats">' + cells.map(c =>
         `<div class="stat ${c.cls || ''}"><div class="n">${esc(c.n)}</div><div class="l">${esc(c.l)}</div></div>`
@@ -218,12 +235,14 @@ function renderTimeline(d) {
     const lanes = rows.map(s => {
         const left = pct(+new Date(s.start));
         const width = Math.max(pct(+new Date(s.end)) - left, 0.4);
-        const col = colorOf(s.project || 'unbekannt');
+        const col = statusColor(s);
         const par = s.parallelWith.length ? ' par' : '';
-        const label = `${esc(s.short)} · ${esc(s.branch || '—')}`;
+        const label = `${esc(s.short)} · ${esc(s.title || s.project || '—')}`;
         const info = [
-            `<b>${esc(s.short)}</b> · ${esc(s.project || '—')}`,
-            `Branch: ${esc(s.branch || '—')}`,
+            `<b>${esc(s.title || s.short)}</b>`,
+            s.status ? `Status: ${esc(STATUS_TEXT[s.status] || s.status)}` : '',
+            s.branch ? `Branch: ${esc(s.branch)}` : '',
+            s.note ? `${esc(s.note)}` : '',
             `${fmtDate(s.start, true)} → ${fmtDate(s.end, true)} (${fmtDur(s.durationSec)})`,
             `${s.userTurns} Prompts · ${s.assistantTurns} Antworten · ${fmtNum(s.totalTokens)} Tokens`,
             s.parallelWith.length ? `⚡ parallel mit: ${esc(s.parallelWith.join(', '))}` : '',
@@ -231,7 +250,7 @@ function renderTimeline(d) {
         ].filter(Boolean).join('<br>');
 
         return `<div class="lane">
-            <div class="lane-label"><b>${esc(s.short)}</b><br>${esc(s.project || '—')}</div>
+            <div class="lane-label"><b>${esc(s.short)}</b><br>${esc(s.title || s.project || '—')}</div>
             <div class="lane-track">
                 <div class="bar${par}" style="left:${left}%;width:${width}%;background:${col}"
                      data-tip="${esc(info)}">${label}</div>
@@ -239,12 +258,13 @@ function renderTimeline(d) {
         </div>`;
     }).join('');
 
-    const projects = [...new Set(rows.map(s => s.project || 'unbekannt'))];
-    const legend = projects.map(p =>
-        `<span><i style="background:${colorOf(p)}"></i>${esc(p)}</span>`
-    ).join('') + '<span><i style="background:transparent;box-shadow:0 0 0 1.5px var(--yellow)"></i>parallel aktiv</span>';
+    const used = [...new Set(rows.map(s => s.status).filter(Boolean))];
+    const legend = used.map(st =>
+        `<span><i style="background:${STATUS_COLOR[st] || '#888'}"></i>${esc(STATUS_TEXT[st] || st)}</span>`
+    ).join('') + '<span><i style="background:transparent;box-shadow:0 0 0 1.5px var(--yellow)"></i>'
+      + 'zuletzt gleichzeitig aktiv</span>';
 
-    return `<h2>⏱️ Zeitachse — parallele Sessions</h2>
+    return `<h2>⏱️ Zeitachse — Anlage bis letzte Aktivit&auml;t</h2>
     <div class="panel">
         <div class="axis">${axis}</div>
         ${lanes}
@@ -264,17 +284,23 @@ function renderSessions(d) {
         const par = s.parallelWith.length
             ? `<span class="chip chip-live">⚡ ${esc(s.parallelWith.join(' '))}</span>` : '';
 
-        return `<div class="card" style="border-left:3px solid ${colorOf(s.project || 'unbekannt')}">
+        const status = s.status
+            ? `<span class="chip chip-st-${esc(s.status)}">${esc(STATUS_TEXT[s.status] || s.status)}</span>` : '';
+        return `<div class="card" style="border-left:3px solid ${statusColor(s)}">
             <div class="top">
                 <span class="sid">${esc(s.short)}</span>
-                <span class="chip chip-branch">${esc(s.branch || 'kein Branch')}</span>
+                ${status}
+                ${s.unread ? '<span class="chip chip-live">ungelesen</span>' : ''}
+                ${s.branch ? `<span class="chip chip-branch">${esc(s.branch)}</span>` : ''}
             </div>
+            ${s.title ? `<div class="title">${esc(s.title)}</div>` : ''}
+            ${s.note ? `<div class="note">${esc(s.note)}</div>` : ''}
             ${s.firstPrompt ? `<div class="prompt">${esc(s.firstPrompt)}</div>` : ''}
             <dl class="kv">
-                <dt>Projekt</dt><dd>${esc(s.project || '—')}</dd>
+                <dt>Zuletzt</dt><dd>${esc(fmtDate(s.end, true))}</dd>
                 <dt>Laufzeit</dt><dd>${esc(fmtDate(s.start, true))} → ${esc(fmtDur(s.durationSec))}</dd>
-                <dt>Turns</dt><dd>${s.userTurns} ↔ ${s.assistantTurns}</dd>
-                <dt>Tokens</dt><dd>${esc(fmtNum(s.totalTokens))}</dd>
+                ${s.userTurns ? `<dt>Turns</dt><dd>${s.userTurns} ↔ ${s.assistantTurns}</dd>` : ''}
+                ${s.totalTokens ? `<dt>Tokens</dt><dd>${esc(fmtNum(s.totalTokens))}</dd>` : ''}
                 ${s.sidechain ? `<dt>Subagenten</dt><dd>${s.sidechain} Zeilen</dd>` : ''}
                 ${s.version ? `<dt>CLI</dt><dd>${esc(s.version)}</dd>` : ''}
             </dl>

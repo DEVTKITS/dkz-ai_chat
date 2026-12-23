@@ -45,6 +45,32 @@ Auf dem eigenen Rechner laesst sich das an einen Cronjob oder einen Claude-Code-
 haengen; fuer die veroeffentlichte Seite uebernimmt das eine geplante Aufgabe, die den Stand aus dem
 Artifact zieht, neu scannt, mergt und die Seite neu veroeffentlicht.
 
+## Zweite Datenquelle: die Sessions des Kontos
+
+Transkripte sieht immer nur *eine* Maschine. Die Liste der Sessions eines Claude-Kontos sieht dagegen
+**alle** — dafuer ohne Transkript-Tiefe: keine Tokens, keine Tools, kein Branch, kein erster Prompt.
+Beides zusammen ergibt das vollstaendige Bild.
+
+```bash
+# 1. Sessionliste besorgen (Claude Code Remote: list_sessions, mine=true) und als JSON ablegen,
+#    eine Zeile je Session:
+#    [id, titel, created_at, updated_at, session_status, status_bucket, origin, environment, notiz, unread]
+# 2. Transkripte dieser Maschine scannen
+python3 scripts/scan-claude-sessions.py --out session-monitor/sessions-data.js
+# 3. Kontoliste daruebermischen; --link verschmilzt einen Kontoeintrag mit seinem Transkript
+python3 scripts/import-account-sessions.py session-monitor/account-sessions.json \
+    --link session_01ABC...=<transkript-uuid>
+```
+
+Weil die Spanne eines Kontoeintrags von der Anlage bis zur letzten Aktivitaet reicht — bei vielen
+Chats also ueber Monate —, waere ein Vergleich der vollen Spannen wertlos: dann waere jede Session
+mit jeder "parallel". Der Importer vergleicht deshalb die **letzte Aktivitaet**: zwei Sessions gelten
+als gleichzeitig aktiv, wenn ihre letzten Lebenszeichen hoechstens 6 Stunden auseinanderliegen
+(`--parallel-window-hours`).
+
+Die Seite faerbt und gruppiert Kontoeintraege nach Status: laeuft gerade, wartet auf dich, zur
+Durchsicht, fertig, fehlgeschlagen.
+
 ## Was angezeigt wird
 
 | Bereich | Inhalt |

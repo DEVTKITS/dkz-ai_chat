@@ -5,3 +5,6 @@ node_modules/
 
 # Generierte Session-Daten: enthalten lokale Pfade + Prompt-Text
 session-monitor/sessions-data.js
+
+# Kontoliste der Sessions: enthaelt Titel und Notizen aller Chats
+session-monitor/account-sessions.json
