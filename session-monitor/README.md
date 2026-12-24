@@ -71,6 +71,29 @@ als gleichzeitig aktiv, wenn ihre letzten Lebenszeichen hoechstens 6 Stunden aus
 Die Seite faerbt und gruppiert Kontoeintraege nach Status: laeuft gerade, wartet auf dich, zur
 Durchsicht, fertig, fehlgeschlagen.
 
+## Git-Historie mehrerer Repos
+
+Der Graph liest `git log` aus Checkouts auf der Platte. Damit nicht jedes Projekt vollstaendig
+geklont werden muss, legt `scripts/fetch-graph-repos.sh` **bare**-Klone mit `--filter=blob:none`
+an: nur Commits und Branches, keine Dateien — 16 Repos zusammen wenige MB.
+
+```bash
+./scripts/fetch-graph-repos.sh                 # Historien holen (Standard: /home/user/graph-repos)
+python3 scripts/scan-claude-sessions.py $(for d in /home/user/graph-repos/*; do printf -- '--repo %s ' "$d"; done) \
+    --out session-monitor/sessions-data.js
+python3 scripts/import-account-sessions.py session-monitor/account-sessions.json
+```
+
+Wichtig: `git clone --depth` holt nur den Haupt-Branch. Das Skript zieht deshalb anschliessend
+`fetch '+refs/heads/*:refs/heads/*'` nach — sonst fehlen genau die `claude/*`-Branches.
+
+### Commit zu Chat zuordnen, auch ohne Transkript
+
+Claude Code haengt an viele Branchnamen die ID der Session, aus der sie stammen:
+`claude/app-builder-menu-011CUpfsV4fE8LtmVcRWs51z` gehoert zu `session_011CUpfsV4fE8LtmVcRWs51z`.
+Der Importer wertet das aus und verknuepft Branch und Session — auch dort, wo das Transkript
+laengst weg ist. Branches ohne diese Endung bleiben unverknuepft; geraten wird nichts.
+
 ## Was angezeigt wird
 
 | Bereich | Inhalt |

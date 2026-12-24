@@ -223,7 +223,9 @@ def scan_git(repo, max_commits=200):
 
     return {
         "path": str(repo),
-        "name": Path(repo).name,
+        # Ein Verzeichnis darf "owner~repo" heissen (so legt der Monitor reine Historien-Klone ab);
+        # angezeigt wird daraus wieder "owner/repo".
+        "name": Path(repo).name.replace("~", "/"),
         "current": git(repo, "rev-parse", "--abbrev-ref", "HEAD").strip() or None,
         "branches": branches,
         "commits": commits,

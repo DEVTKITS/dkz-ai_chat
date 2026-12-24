@@ -115,6 +115,33 @@ def fold_transcript(account, transcript):
     return account
 
 
+def link_branches(sessions, repos):
+    """Branches ihren Sessions zuordnen.
+
+    Claude Code haengt an viele Branchnamen die ID der Session, aus der sie stammen
+    (`claude/app-builder-menu-011CUpfsV4fE8LtmVcRWs51z`). Damit laesst sich die Git-Spur auch dort
+    einem Chat zuordnen, wo kein Transkript mehr existiert — ohne diese Endung geht es nicht, und
+    dann bleibt der Eintrag eben leer. Es wird nur zugeordnet, was exakt passt.
+    """
+    by_suffix = {}
+    for session in sessions:
+        suffix = session["id"].split("session_", 1)[-1]
+        if suffix:
+            by_suffix[suffix] = session
+
+    linked = 0
+    for repo in repos:
+        for branch in repo.get("branches", []):
+            name = branch.get("name", "")
+            for suffix, session in by_suffix.items():
+                if name.endswith(suffix) and not session.get("branch"):
+                    session["branch"] = name
+                    session["repo"] = repo.get("name", "")
+                    linked += 1
+                    break
+    return linked
+
+
 def mark_parallel(sessions, window_hours=6):
     """Welche Sessions zuletzt zur gleichen Zeit aktiv waren.
 
@@ -169,6 +196,7 @@ def main():
         linked += 1
 
     sessions = sorted(existing.values(), key=lambda s: s.get("start") or "")
+    branch_links = link_branches(sessions, payload.get("repos", []))
     mark_parallel(sessions, args.parallel_window_hours)
     payload["sessions"] = sessions
     payload["generatedAt"] = datetime.now().astimezone().isoformat()
@@ -180,7 +208,8 @@ def main():
         encoding="utf-8",
     )
     parallel = sum(1 for s in sessions if s["parallelWith"])
-    print(f"{len(sessions)} Session(s), {linked} verknuepft, {parallel} zuletzt gleichzeitig aktiv -> {out}")
+    print(f"{len(sessions)} Session(s), {linked} mit Transkript verschmolzen, "
+          f"{branch_links} mit Git-Branch verknuepft, {parallel} zuletzt gleichzeitig aktiv -> {out}")
 
 
 if __name__ == "__main__":
