@@ -1,0 +1,746 @@
+<!-- @DKZ:RULES → Lies REGELWERK.md + ORDNER.ini bevor du hier arbeitest! -->
+<!-- @DKZ:DOCS  → features.json (MOD-021) | REGISTRY.json | BLAUPAUSE.md -->
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>🛰️ Claude Session Monitor — DkZ™</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root {
+    --bg:#060608; --card:#111114; --card2:#1a1a1e; --card3:#222226;
+    --border:#2a2a30; --text:#f0f0f2; --muted:#8888a0;
+    --accent:#fa1e4e; --green:#00ff88; --blue:#4488ff;
+    --yellow:#ffb800; --purple:#a855f7; --cyan:#06b6d4; --orange:#ff6b35;
+    --radius:14px; --radius-sm:8px;
+    --font:'Inter',-apple-system,sans-serif; --mono:'JetBrains Mono',monospace;
+}
+* { margin:0; padding:0; box-sizing:border-box }
+body { font-family:var(--font); background:var(--bg); color:var(--text); min-height:100vh }
+.bg-ambient { position:fixed; inset:0; pointer-events:none; z-index:0;
+    background: radial-gradient(ellipse 600px 400px at 15% 20%, rgba(250,30,78,.05) 0%, transparent 70%),
+                radial-gradient(ellipse 500px 500px at 85% 80%, rgba(68,136,255,.03) 0%, transparent 70%) }
+.wrap { position:relative; z-index:1; max-width:1400px; margin:0 auto; padding:0 20px 60px }
+
+.header { display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap;
+    padding:14px 20px; margin:0 -20px 22px; background:rgba(17,17,20,.85); backdrop-filter:blur(20px);
+    border-bottom:1px solid var(--border); position:sticky; top:0; z-index:20 }
+.header h1 { font-size:1.05rem; font-weight:700; letter-spacing:-.02em }
+.header .v { color:var(--muted); font-size:.72rem; font-family:var(--mono) }
+.header .gen { color:var(--muted); font-size:.7rem; font-family:var(--mono) }
+
+.stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; margin-bottom:24px }
+.stat { background:var(--card); border:1px solid var(--border); border-radius:var(--radius); padding:14px 16px }
+.stat .n { font-size:1.5rem; font-weight:800; letter-spacing:-.02em; font-family:var(--mono) }
+.stat .l { font-size:.7rem; color:var(--muted); text-transform:uppercase; letter-spacing:.6px; margin-top:3px; font-weight:600 }
+.stat.alert .n { color:var(--accent) }
+.stat.ok .n { color:var(--green) }
+
+h2 { font-size:.82rem; text-transform:uppercase; letter-spacing:1px; color:var(--muted);
+    margin:30px 0 12px; font-weight:700; display:flex; align-items:center; gap:8px }
+h2::after { content:''; flex:1; height:1px; background:var(--border) }
+
+.panel { background:var(--card); border:1px solid var(--border); border-radius:var(--radius); padding:18px; overflow:hidden }
+
+/* ═══ Timeline / Swimlanes ═══ */
+.axis { position:relative; height:20px; margin:0 0 6px 190px; border-bottom:1px solid var(--border) }
+.axis span { position:absolute; top:0; transform:translateX(-50%); font-size:.62rem; color:var(--muted);
+    font-family:var(--mono); white-space:nowrap }
+.lane { display:flex; align-items:center; gap:10px; margin-bottom:7px }
+.lane-label { width:180px; flex:none; font-size:.7rem; font-family:var(--mono); color:var(--muted);
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.lane-label b { color:var(--text); font-weight:600 }
+.lane-track { position:relative; flex:1; height:26px; background:rgba(255,255,255,.02);
+    border-radius:var(--radius-sm); border:1px solid var(--border) }
+.bar { position:absolute; top:3px; bottom:3px; border-radius:5px; cursor:pointer; min-width:3px;
+    display:flex; align-items:center; padding:0 7px; font-size:.62rem; font-weight:600;
+    color:#fff; overflow:hidden; white-space:nowrap; transition:filter .15s, transform .15s }
+.bar:hover { filter:brightness(1.25); transform:scaleY(1.12) }
+.bar.par { box-shadow:0 0 0 1.5px var(--yellow) }
+.legend { display:flex; gap:14px; flex-wrap:wrap; margin-top:14px; font-size:.68rem; color:var(--muted) }
+.legend i { display:inline-block; width:10px; height:10px; border-radius:3px; margin-right:5px; vertical-align:-1px }
+
+/* ═══ Session cards ═══ */
+.cards { display:grid; grid-template-columns:repeat(auto-fill,minmax(340px,1fr)); gap:14px }
+.card { background:var(--card); border:1px solid var(--border); border-radius:var(--radius); padding:16px;
+    transition:border-color .18s, transform .18s }
+.card:hover { border-color:#3a3a44; transform:translateY(-2px) }
+.card .top { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:10px }
+.card .sid { font-family:var(--mono); font-size:.8rem; font-weight:700 }
+.card .prompt { font-size:.75rem; color:var(--muted); line-height:1.5; margin:10px 0;
+    border-left:2px solid var(--border); padding-left:9px }
+.kv { display:grid; grid-template-columns:auto 1fr; gap:4px 10px; font-size:.72rem; margin-top:10px }
+.kv dt { color:var(--muted) }
+.kv dd { font-family:var(--mono); word-break:break-all }
+.chip { display:inline-block; padding:2px 7px; border-radius:5px; font-size:.62rem; font-weight:700;
+    font-family:var(--mono); margin:2px 3px 0 0 }
+.chip-branch { background:rgba(168,85,247,.14); color:var(--purple) }
+.chip-model { background:rgba(68,136,255,.12); color:var(--blue) }
+.chip-tool { background:rgba(255,255,255,.06); color:var(--muted) }
+.chip-err { background:rgba(250,30,78,.15); color:var(--accent) }
+.chip-live { background:rgba(0,255,136,.13); color:var(--green) }
+.chip-st-WORKING { background:rgba(0,255,136,.16); color:var(--green) }
+.chip-st-BLOCKED { background:rgba(255,184,0,.16); color:var(--yellow) }
+.chip-st-REVIEW_READY { background:rgba(68,136,255,.14); color:var(--blue) }
+.chip-st-COMPLETED { background:rgba(255,255,255,.07); color:var(--muted) }
+.chip-st-FAILED { background:rgba(250,30,78,.16); color:var(--accent) }
+/* --- Archiv-Abschnitt: liegt unter dem Dashboard und laesst dessen Stile unberuehrt --- */
+.arch-bar { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-bottom:12px }
+.arch-bar input { flex:1; min-width:180px; background:rgba(255,255,255,.04); border:1px solid var(--border);
+    color:var(--text); border-radius:7px; padding:7px 10px; font:inherit; font-size:.76rem }
+.arch-bar button { background:rgba(255,255,255,.05); border:1px solid var(--border); color:var(--text);
+    border-radius:7px; padding:7px 12px; font:inherit; font-size:.72rem; cursor:pointer }
+.arch-bar button:hover { background:rgba(255,255,255,.1) }
+.arch-tbl { width:100%; border-collapse:collapse; font-size:.74rem }
+.arch-tbl th { text-align:left; font-weight:600; color:var(--muted); font-size:.66rem;
+    text-transform:uppercase; letter-spacing:.06em; padding:6px 8px; border-bottom:1px solid var(--border) }
+.arch-tbl td { padding:8px; border-bottom:1px solid rgba(255,255,255,.04); vertical-align:middle }
+.arch-tbl tr[data-repo] { cursor:pointer }
+.arch-tbl tr[data-repo]:hover td { background:rgba(255,255,255,.035) }
+.arch-tbl .num { font-family:var(--mono); color:var(--muted); text-align:right; white-space:nowrap }
+.arch-repo { font-family:var(--mono); color:var(--text) }
+.dot { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:6px; vertical-align:0 }
+.d-privat { background:#55555f } .d-freigeben { background:var(--green) }
+.d-zurueck { background:var(--yellow) } .d-offen { background:transparent; box-shadow:inset 0 0 0 1.5px var(--border) }
+.modal { position:fixed; inset:0; background:rgba(0,0,0,.72); display:none; align-items:center;
+    justify-content:center; padding:20px; z-index:50 }
+.modal.open { display:flex }
+.modal-box { background:var(--card); border:1px solid var(--border); border-radius:14px; width:min(620px,100%);
+    max-height:86vh; overflow:auto; padding:22px }
+.modal-box h3 { margin:0 0 4px; font-size:1rem }
+.modal-box .sub { font-family:var(--mono); font-size:.7rem; color:var(--muted); margin-bottom:16px }
+.modal-box label { display:block; font-size:.68rem; text-transform:uppercase; letter-spacing:.06em;
+    color:var(--muted); margin:14px 0 6px }
+.modal-box textarea, .modal-box input[type=text] { width:100%; background:rgba(255,255,255,.04);
+    border:1px solid var(--border); color:var(--text); border-radius:7px; padding:8px 10px; font:inherit;
+    font-size:.76rem; resize:vertical }
+.choice { display:flex; gap:8px; flex-wrap:wrap }
+.choice button { flex:1; min-width:120px; background:rgba(255,255,255,.04); border:1px solid var(--border);
+    color:var(--muted); border-radius:8px; padding:9px; font:inherit; font-size:.74rem; cursor:pointer }
+.choice button.on { border-color:var(--accent); color:var(--text); background:rgba(250,30,78,.12) }
+.choice button:disabled { opacity:.4; cursor:not-allowed }
+.modal-foot { display:flex; gap:10px; align-items:center; margin-top:20px }
+.modal-foot .save { background:var(--accent); border:none; color:#fff; border-radius:8px; padding:9px 18px;
+    font:inherit; font-size:.76rem; font-weight:600; cursor:pointer }
+.modal-foot .close { background:none; border:1px solid var(--border); color:var(--muted); border-radius:8px;
+    padding:9px 14px; font:inherit; font-size:.76rem; cursor:pointer }
+.modal-foot .state { font-size:.7rem; color:var(--muted); margin-left:auto }
+.warn { background:rgba(255,184,0,.1); border:1px solid rgba(255,184,0,.3); color:var(--yellow);
+    border-radius:8px; padding:9px 11px; font-size:.72rem; line-height:1.5; margin-top:12px }
+.card .title { font-size:.84rem; font-weight:600; color:var(--text); margin:8px 0 2px; line-height:1.35 }
+.card .note { font-size:.7rem; color:var(--muted); line-height:1.45; margin-bottom:4px }
+
+/* ═══ Git graph ═══ */
+.repo { margin-bottom:18px }
+.repo-head { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:12px }
+.repo-head .name { font-family:var(--mono); font-weight:700; font-size:.85rem }
+.graph { position:relative; display:flex }
+.graph svg { flex:none }
+.rows { flex:1; min-width:0 }
+.crow { height:34px; display:flex; align-items:center; gap:10px; padding:0 4px; border-radius:6px }
+.crow:hover { background:rgba(255,255,255,.03) }
+.crow .sha { font-family:var(--mono); font-size:.7rem; color:var(--yellow); flex:none }
+.crow .subj { font-size:.75rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:1; min-width:0 }
+.crow .meta { font-size:.65rem; color:var(--muted); font-family:var(--mono); flex:none }
+
+.empty { text-align:center; padding:50px 20px; color:var(--muted) }
+.empty code { background:var(--card2); padding:3px 8px; border-radius:5px; font-family:var(--mono);
+    font-size:.78rem; color:var(--green); display:inline-block; margin-top:10px }
+.note { font-size:.72rem; color:var(--muted); margin-top:10px; line-height:1.6 }
+
+#tip { position:fixed; z-index:50; pointer-events:none; opacity:0; transition:opacity .12s;
+    background:var(--card2); border:1px solid var(--border); border-radius:var(--radius-sm);
+    padding:9px 12px; font-size:.72rem; max-width:320px; box-shadow:0 8px 30px rgba(0,0,0,.55) }
+#tip b { font-family:var(--mono) }
+</style>
+</head>
+<body>
+<div class="bg-ambient"></div>
+<div class="wrap">
+
+<div class="header">
+    <div>
+        <h1>🛰️ Claude Session Monitor</h1>
+        <span class="v">DkZ™ · parallele Claude-Code-Chats + Git-Historie</span>
+    </div>
+    <span class="gen" id="genAt"></span>
+</div>
+
+<div id="app"></div>
+
+</div>
+<div id="tip"></div>
+
+<script src="sessions-data.js" onerror="window.__dataMissing=true"></script>
+<div class="modal" id="relModal"><div class="modal-box" id="relBox"></div></div>
+<script>
+const DATA = window.DKZ_SESSIONS || null;
+const app = document.getElementById('app');
+const tip = document.getElementById('tip');
+
+// Farben pro Projekt — stabil zugewiesen, damit ein Projekt ueber Reloads dieselbe Farbe behaelt.
+const PALETTE = ['#fa1e4e','#4488ff','#00ff88','#a855f7','#ffb800','#06b6d4','#ff6b35','#ec4899'];
+const colorOf = (() => {
+    const map = new Map();
+    return name => {
+        if (!map.has(name)) map.set(name, PALETTE[map.size % PALETTE.length]);
+        return map.get(name);
+    };
+})();
+
+function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g,
+        c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+}
+
+function fmtNum(n) { return (n || 0).toLocaleString('de-DE'); }
+
+function fmtDur(sec) {
+    if (sec == null) return '—';
+    if (sec < 60) return sec + 's';
+    if (sec < 3600) return Math.round(sec / 60) + 'm';
+    if (sec < 86400) return (sec / 3600).toFixed(1) + 'h';
+    return (sec / 86400).toFixed(1) + 'd';
+}
+
+function fmtDate(iso, withTime) {
+    if (!iso) return '—';
+    const d = new Date(iso);
+    const date = d.toLocaleDateString('de-DE', { day:'2-digit', month:'2-digit', year:'2-digit' });
+    return withTime ? date + ' ' + d.toLocaleTimeString('de-DE', { hour:'2-digit', minute:'2-digit' }) : date;
+}
+
+function showTip(html, ev) {
+    tip.innerHTML = html;
+    tip.style.opacity = '1';
+    const pad = 14;
+    let x = ev.clientX + pad, y = ev.clientY + pad;
+    const r = tip.getBoundingClientRect();
+    if (x + r.width > innerWidth) x = ev.clientX - r.width - pad;
+    if (y + r.height > innerHeight) y = ev.clientY - r.height - pad;
+    tip.style.left = x + 'px';
+    tip.style.top = y + 'px';
+}
+function hideTip() { tip.style.opacity = '0'; }
+
+/* Farbe nach Status: bei Kontodaten gibt es kein Projekt je Session, der Status traegt die Aussage. */
+const STATUS_COLOR = {
+    WORKING: 'var(--green)', BLOCKED: 'var(--yellow)', REVIEW_READY: 'var(--blue)',
+    COMPLETED: '#55555f', FAILED: 'var(--accent)',
+};
+const STATUS_TEXT = {
+    WORKING: 'laeuft gerade', BLOCKED: 'wartet auf dich', REVIEW_READY: 'zur Durchsicht',
+    COMPLETED: 'fertig', FAILED: 'fehlgeschlagen',
+};
+function statusColor(s) { return STATUS_COLOR[s.status] || colorOf(s.project || 'unbekannt'); }
+
+/* ═══════════ Stats ═══════════ */
+function renderStats(d) {
+    const s = d.sessions;
+    const parallel = s.filter(x => x.parallelWith.length).length;
+    const errors = s.reduce((a, x) => a + x.errors.length, 0);
+    const tokens = s.reduce((a, x) => a + x.totalTokens, 0);
+    const count = st => s.filter(x => x.status === st).length;
+
+    const cells = [
+        { n: s.length,              l: 'Sessions' },
+        { n: count('WORKING'),      l: 'laufen gerade', cls: count('WORKING') ? 'ok' : '' },
+        { n: count('BLOCKED'),      l: 'warten auf dich' },
+        { n: parallel,              l: 'zuletzt gleichzeitig', cls: parallel ? 'ok' : '' },
+        { n: fmtNum(tokens),        l: 'Tokens (wo bekannt)' },
+        { n: count('FAILED') + errors, l: 'Fehler', cls: (count('FAILED') + errors) ? 'alert' : '' },
+    ];
+    return '<div class="stats">' + cells.map(c =>
+        `<div class="stat ${c.cls || ''}"><div class="n">${esc(c.n)}</div><div class="l">${esc(c.l)}</div></div>`
+    ).join('') + '</div>';
+}
+
+/* ═══════════ Timeline ═══════════ */
+function renderTimeline(d) {
+    const rows = d.sessions.filter(s => s.start && s.end);
+    if (!rows.length) return '';
+
+    const min = Math.min(...rows.map(s => +new Date(s.start)));
+    const max = Math.max(...rows.map(s => +new Date(s.end)));
+    const span = Math.max(max - min, 1);
+    const pct = t => ((t - min) / span) * 100;
+
+    // Achsen-Ticks: 5 gleichmaessige Schritte ueber den Gesamtzeitraum.
+    // Erstes/letztes Label buendig ausrichten, sonst ragt es ueber den Panel-Rand hinaus.
+    let axis = '';
+    for (let i = 0; i <= 5; i++) {
+        const t = min + (span * i) / 5;
+        const shift = i === 0 ? '0' : i === 5 ? '-100%' : '-50%';
+        axis += `<span style="left:${(i / 5) * 100}%;transform:translateX(${shift})">`
+              + `${esc(fmtDate(new Date(t).toISOString(), span < 2 * 864e5))}</span>`;
+    }
+
+    const lanes = rows.map(s => {
+        const left = pct(+new Date(s.start));
+        const width = Math.max(pct(+new Date(s.end)) - left, 0.4);
+        const col = statusColor(s);
+        const par = s.parallelWith.length ? ' par' : '';
+        const label = `${esc(s.short)} · ${esc(s.title || s.project || '—')}`;
+        const info = [
+            `<b>${esc(s.title || s.short)}</b>`,
+            s.status ? `Status: ${esc(STATUS_TEXT[s.status] || s.status)}` : '',
+            s.branch ? `Branch: ${esc(s.branch)}` : '',
+            s.note ? `${esc(s.note)}` : '',
+            `${fmtDate(s.start, true)} → ${fmtDate(s.end, true)} (${fmtDur(s.durationSec)})`,
+            `${s.userTurns} Prompts · ${s.assistantTurns} Antworten · ${fmtNum(s.totalTokens)} Tokens`,
+            s.parallelWith.length ? `⚡ parallel mit: ${esc(s.parallelWith.join(', '))}` : '',
+            s.errors.length ? `⚠️ ${s.errors.length} API-Fehler` : '',
+        ].filter(Boolean).join('<br>');
+
+        return `<div class="lane">
+            <div class="lane-label"><b>${esc(s.short)}</b><br>${esc(s.title || s.project || '—')}</div>
+            <div class="lane-track">
+                <div class="bar${par}" style="left:${left}%;width:${width}%;background:${col}"
+                     data-tip="${esc(info)}">${label}</div>
+            </div>
+        </div>`;
+    }).join('');
+
+    const used = [...new Set(rows.map(s => s.status).filter(Boolean))];
+    const legend = used.map(st =>
+        `<span><i style="background:${STATUS_COLOR[st] || '#888'}"></i>${esc(STATUS_TEXT[st] || st)}</span>`
+    ).join('') + '<span><i style="background:transparent;box-shadow:0 0 0 1.5px var(--yellow)"></i>'
+      + 'zuletzt gleichzeitig aktiv</span>';
+
+    return `<h2>⏱️ Zeitachse — Anlage bis letzte Aktivit&auml;t</h2>
+    <div class="panel">
+        <div class="axis">${axis}</div>
+        ${lanes}
+        <div class="legend">${legend}</div>
+    </div>`;
+}
+
+/* ═══════════ Session cards ═══════════ */
+function renderSessions(d) {
+    if (!d.sessions.length) return '';
+    const cards = d.sessions.map(s => {
+        const tools = Object.entries(s.tools).slice(0, 6)
+            .map(([n, c]) => `<span class="chip chip-tool">${esc(n)}·${c}</span>`).join('');
+        const models = s.models.map(m => `<span class="chip chip-model">${esc(m)}</span>`).join('');
+        const errs = s.errors.length
+            ? `<span class="chip chip-err">${s.errors.length}× HTTP ${esc(s.errors.map(e => e.status).join('/'))}</span>` : '';
+        const par = s.parallelWith.length
+            ? `<span class="chip chip-live">⚡ ${esc(s.parallelWith.join(' '))}</span>` : '';
+
+        const status = s.status
+            ? `<span class="chip chip-st-${esc(s.status)}">${esc(STATUS_TEXT[s.status] || s.status)}</span>` : '';
+        return `<div class="card" style="border-left:3px solid ${statusColor(s)}">
+            <div class="top">
+                <span class="sid">${esc(s.short)}</span>
+                ${status}
+                ${s.unread ? '<span class="chip chip-live">ungelesen</span>' : ''}
+                ${s.branch ? `<span class="chip chip-branch">${esc(s.branch)}</span>` : ''}
+            </div>
+            ${s.title ? `<div class="title">${esc(s.title)}</div>` : ''}
+            ${s.note ? `<div class="note">${esc(s.note)}</div>` : ''}
+            ${s.firstPrompt ? `<div class="prompt">${esc(s.firstPrompt)}</div>` : ''}
+            <dl class="kv">
+                <dt>Zuletzt</dt><dd>${esc(fmtDate(s.end, true))}</dd>
+                <dt>Laufzeit</dt><dd>${esc(fmtDate(s.start, true))} → ${esc(fmtDur(s.durationSec))}</dd>
+                ${s.userTurns ? `<dt>Turns</dt><dd>${s.userTurns} ↔ ${s.assistantTurns}</dd>` : ''}
+                ${s.totalTokens ? `<dt>Tokens</dt><dd>${esc(fmtNum(s.totalTokens))}</dd>` : ''}
+                ${s.sidechain ? `<dt>Subagenten</dt><dd>${s.sidechain} Zeilen</dd>` : ''}
+                ${s.version ? `<dt>CLI</dt><dd>${esc(s.version)}</dd>` : ''}
+            </dl>
+            <div style="margin-top:10px">${models}${errs}${par}</div>
+            <div style="margin-top:4px">${tools}</div>
+        </div>`;
+    }).join('');
+    return `<h2>💬 Sessions</h2><div class="cards">${cards}</div>`;
+}
+
+/* ═══════════ Git graph ═══════════ */
+// Lane-Zuweisung: jede Lane haelt den SHA, den sie als naechstes erwartet. Ein Commit uebernimmt
+// die Lane, die auf ihn wartet (sonst eine neue); sein erster Parent erbt die Lane, weitere
+// Parents (Merge) oeffnen eigene Lanes.
+function assignLanes(commits) {
+    const lanes = [];
+    const pos = {};
+    commits.forEach((c, i) => {
+        let lane = lanes.indexOf(c.sha);
+        if (lane === -1) {
+            lane = lanes.indexOf(null);
+            if (lane === -1) lane = lanes.length;
+        }
+        lanes[lane] = c.parents[0] || null;
+        c.parents.slice(1).forEach(p => {
+            let extra = lanes.indexOf(null);
+            if (extra === -1) extra = lanes.length;
+            lanes[extra] = p;
+        });
+        pos[c.sha] = { lane, row: i };
+        c._lane = lane;
+    });
+    return { pos, width: Math.max(lanes.length, 1) };
+}
+
+function renderGit(d) {
+    if (!d.repos || !d.repos.length) return '';
+
+    const byBranch = new Map();
+    d.sessions.forEach(s => {
+        if (!s.branch) return;
+        if (!byBranch.has(s.branch)) byBranch.set(s.branch, []);
+        byBranch.get(s.branch).push(s.short);
+    });
+
+    const repos = d.repos.map(repo => {
+        const commits = repo.commits.map(c => Object.assign({}, c));
+        const { pos, width } = assignLanes(commits);
+        const ROW = 34, GAP = 18, X0 = 12;
+        const svgW = X0 * 2 + (width - 1) * GAP;
+        const svgH = Math.max(commits.length * ROW, ROW);
+        const laneX = l => X0 + l * GAP;
+
+        let edges = '', dots = '';
+        commits.forEach((c, i) => {
+            const x = laneX(c._lane), y = i * ROW + ROW / 2;
+            c.parents.forEach(p => {
+                const target = pos[p];
+                if (!target) return;
+                const px = laneX(target.lane), py = target.row * ROW + ROW / 2;
+                // Gerade Linie bei gleicher Lane, sonst eine weiche Kurve zum Parent hinunter.
+                edges += px === x
+                    ? `<path d="M${x} ${y} L${px} ${py}" stroke="#3a3a44" stroke-width="1.6" fill="none"/>`
+                    : `<path d="M${x} ${y} C${x} ${y + ROW * .6}, ${px} ${py - ROW * .6}, ${px} ${py}"
+                         stroke="#3a3a44" stroke-width="1.6" fill="none"/>`;
+            });
+            const head = c.refs.length ? '#fa1e4e' : '#8888a0';
+            dots += `<circle cx="${x}" cy="${y}" r="${c.refs.length ? 5.5 : 4}" fill="${head}"
+                        stroke="#060608" stroke-width="2"/>`;
+        });
+
+        const rows = commits.map(c => {
+            const refs = c.refs.map(r => `<span class="chip chip-branch">${esc(r)}</span>`).join('');
+            const sess = c.refs.flatMap(r => {
+                const clean = r.replace(/^HEAD -> /, '').replace(/^origin\//, '');
+                return byBranch.get(clean) || [];
+            });
+            const link = sess.length
+                ? `<span class="chip chip-live">🛰️ ${esc([...new Set(sess)].join(' '))}</span>` : '';
+            return `<div class="crow">
+                <span class="sha">${esc(c.sha)}</span>
+                <span class="subj">${esc(c.subject)}${refs}${link}</span>
+                <span class="meta">${esc(c.author)} · ${esc(fmtDate(c.date))}</span>
+            </div>`;
+        }).join('');
+
+        const branchChips = repo.branches.map(b => {
+            const sess = byBranch.get(b.name) || [];
+            const mark = b.name === repo.current ? ' ●' : '';
+            return `<span class="chip chip-branch" title="${esc(b.head)}">${esc(b.name)}${mark}${
+                sess.length ? ' · 🛰️' + sess.length : ''}</span>`;
+        }).join('');
+
+        return `<div class="repo">
+            <div class="repo-head">
+                <span class="name">📁 ${esc(repo.name)}</span>
+                <span style="font-size:.7rem;color:var(--muted);font-family:var(--mono)">${esc(repo.path)}</span>
+            </div>
+            <div style="margin-bottom:10px">${branchChips}</div>
+            <div class="graph">
+                <svg width="${svgW}" height="${svgH}">${edges}${dots}</svg>
+                <div class="rows">${rows}</div>
+            </div>
+        </div>`;
+    }).join('');
+
+    return `<h2>🌿 Git-Historie — verknüpft mit Sessions</h2>
+        <div class="panel">${repos}
+        <div class="note">🛰️ markiert Branches/Commits, an denen eine Claude-Session gearbeitet hat
+        (Zuordnung über das <code>gitBranch</code>-Feld der Transkripte). ● = aktueller Branch.</div></div>`;
+}
+
+/* ═══════════ Archiv: Freigabe-Steuerung ═══════════
+   Liegt unter dem Dashboard und laesst alles darueber unveraendert.
+
+   Die Seite kann selbst nichts bei GitHub umstellen — sie haelt nur fest, was entschieden wurde.
+   Gespeichert wird je Projekt ein Dokument in der Collection "releases"; Claude liest das und
+   vollzieht es. Ohne Datenbank (abgemeldet, Seite nur lokal geoeffnet) bleibt der Abschnitt
+   lesbar, die Schalter sind dann deaktiviert. */
+
+const DECISIONS = {
+    privat:     { label: 'privat halten', cls: 'd-privat' },
+    freigeben:  { label: 'freigeben',     cls: 'd-freigeben' },
+    zurueck:    { label: 'zurückgehalten',cls: 'd-zurueck' },
+};
+const docId = repo => repo.replace(/[^A-Za-z0-9._-]+/g, '~');
+
+let relDb = null;          // Datenbank-Namespace, sobald verfuegbar
+let relState = new Map();  // repo -> gespeicherte Entscheidung
+let relOpen = null;        // gerade offenes Repo
+let relDraft = null;       // Entwurf im Pop-up
+
+function scanBlocked(entry) {
+    const scan = entry.scan || {};
+    if (scan.findings === null || scan.findings === undefined) return 'Secret-Scan ist für dieses Projekt noch nicht gelaufen.';
+    if (scan.findings > 0) return `Secret-Scan meldet ${scan.findings} Zugangsdaten-Treffer.`;
+    return '';
+}
+
+// Mailadressen sperren nichts: in einem privaten Spiegel sind sie kein Leck. Vor einer
+// oeffentlichen Freigabe will man sie aber gesehen haben, also stehen sie im Pop-up.
+function scanNote(entry) {
+    const scan = entry.scan || {};
+    if (scan.findings === null || scan.findings === undefined) return '';
+    const when = scan.ranAt ? fmtDate(scan.ranAt) : 'unbekannt';
+    const pii = scan.pii || 0;
+    return `Scan vom ${when}: keine Zugangsdaten` + (pii
+        ? `, aber ${pii} Mailadresse(n) im Code — vor einer öffentlichen Freigabe ansehen.`
+        : ', keine Mailadressen.');
+}
+
+function renderArchive(d) {
+    const a = d.archive;
+    if (!a || !a.repos || !a.repos.length) return '';
+    const c = a.counts || {};
+
+    const rows = a.repos.map(e => `
+        <tr data-repo="${esc(e.repo)}">
+            <td><span class="dot d-offen" data-dot="${esc(e.repo)}"></span><span class="arch-repo">${esc(e.repo)}</span></td>
+            <td class="num">${e.branches}</td>
+            <td class="num">${e.commits}</td>
+            <td class="num">${esc(e.lastCommit ? fmtDate(e.lastCommit) : '—')}</td>
+            <td class="num">${e.sessions.length || '—'}</td>
+            <td data-state="${esc(e.repo)}" style="color:var(--muted)">noch nicht entschieden</td>
+            <td style="color:${scanBlocked(e) ? 'var(--yellow)' : 'var(--green)'}">${
+                esc(scanBlocked(e) ? 'ungeprüft' : 'keine Zugangsdaten' + ((e.scan||{}).pii ? ` · ${e.scan.pii} Mail` : ''))}</td>
+            <td style="color:var(--muted)">${esc(e.mirrored || 'noch nicht gespiegelt')}</td>
+        </tr>`).join('');
+
+    const gaps = (a.gaps || []).map(g => `<li>${esc(g)}</li>`).join('');
+
+    return `<h2>📦 Archiv — Freigabe und Übernahme</h2>
+    <div class="panel">
+        <div class="arch-bar">
+            <input id="archFilter" type="text" placeholder="Projekt suchen …" autocomplete="off">
+            <button data-dl="catalog">catalog.json</button>
+            <button data-dl="sessions">sessions.json</button>
+        </div>
+        <table class="arch-tbl">
+            <thead><tr>
+                <th>Projekt</th><th class="num">Branches</th><th class="num">Commits</th>
+                <th class="num">Letzte Änderung</th><th class="num">Sessions</th>
+                <th>Freigabe</th><th>Scan</th><th>Spiegel</th>
+            </tr></thead>
+            <tbody id="archBody">${rows}</tbody>
+        </table>
+        <div class="note" id="archDbState">Ziel: <code>${esc(a.org || 'Organisation noch nicht angelegt')}</code>
+            · Drive: <code>${esc(a.drive || '—')}</code>
+            · ${c.sessionsWithTranscript || 0} von ${c.sessions || 0} Sessions mit vollem Verlauf
+            <br>Datenbank wird geladen …</div>
+        <div class="note"><b>Was hier noch fehlt:</b><ul style="margin:6px 0 0 16px;padding:0">${gaps}</ul></div>
+    </div>`;
+}
+
+function paintRow(repo) {
+    const saved = relState.get(repo);
+    const dot = document.querySelector(`[data-dot="${CSS.escape(repo)}"]`);
+    const cell = document.querySelector(`[data-state="${CSS.escape(repo)}"]`);
+    if (!dot || !cell) return;
+    const info = saved && DECISIONS[saved.decision];
+    dot.className = 'dot ' + (info ? info.cls : 'd-offen');
+    cell.textContent = info ? info.label : 'noch nicht entschieden';
+    cell.style.color = info ? 'var(--text)' : 'var(--muted)';
+}
+
+function openRelease(repo) {
+    const entry = (DATA.archive.repos || []).find(e => e.repo === repo);
+    if (!entry) return;
+    relOpen = repo;
+    const saved = relState.get(repo) || {};
+    relDraft = {
+        decision: saved.decision || 'privat',
+        reason: saved.reason || '',
+        tags: (saved.tags || []).join(', '),
+        note: saved.note || '',
+    };
+    const blocked = scanBlocked(entry);
+    const sessions = (entry.sessionIds || []).map((id, i) =>
+        `<a href="https://claude.ai/code/${encodeURIComponent(id)}" target="_blank" rel="noopener"
+            class="chip chip-branch">${esc(entry.sessions[i] || id)}</a>`).join(' ') || '<span style="color:var(--muted)">keine zugeordnet</span>';
+
+    document.getElementById('relBox').innerHTML = `
+        <h3>${esc(entry.repo)}</h3>
+        <div class="sub">${entry.branches} Branches · ${entry.commits} Commits ·
+            Ziel: ${esc(entry.target || 'Organisation noch nicht angelegt')}</div>
+
+        <label>Freigabe</label>
+        <div class="choice">
+            ${Object.entries(DECISIONS).map(([k, v]) => `<button data-dec="${k}"
+                ${k === 'freigeben' && blocked ? 'disabled' : ''}>${esc(v.label)}</button>`).join('')}
+        </div>
+        ${blocked ? `<div class="warn">Freigabe gesperrt: ${esc(blocked)}
+            Erst scannen, dann entscheiden — ein übersehener Schlüssel ist teurer als ein Blick.</div>` : ''}
+        ${!blocked && scanNote(entry) ? `<div class="note" style="margin-top:12px">${esc(scanNote(entry))}</div>` : ''}
+
+        <label>Begründung</label>
+        <textarea id="relReason" rows="2" placeholder="Warum so?"></textarea>
+        <label>Tags</label>
+        <input id="relTags" type="text" placeholder="z. B. DkZ, anbietbar, Prototyp">
+        <label>Notiz</label>
+        <textarea id="relNote" rows="2"></textarea>
+        <label>Verknüpfte Sessions</label>
+        <div>${sessions}</div>
+
+        <div class="modal-foot">
+            <button class="save" id="relSave">Speichern</button>
+            <button class="close" id="relClose">Schließen</button>
+            <span class="state" id="relMsg">${relDb ? '' : 'Nur lesbar — keine Datenbank verfügbar'}</span>
+        </div>`;
+
+    document.getElementById('relReason').value = relDraft.reason;
+    document.getElementById('relTags').value = relDraft.tags;
+    document.getElementById('relNote').value = relDraft.note;
+    if (!relDb) document.getElementById('relSave').disabled = true;
+    paintChoice();
+    document.getElementById('relModal').classList.add('open');
+}
+
+function paintChoice() {
+    document.querySelectorAll('#relBox [data-dec]').forEach(b =>
+        b.classList.toggle('on', b.dataset.dec === relDraft.decision));
+}
+
+function closeRelease() {
+    document.getElementById('relModal').classList.remove('open');
+    relOpen = null;
+}
+
+async function saveRelease() {
+    if (!relDb || !relOpen) return;
+    const msg = document.getElementById('relMsg');
+    const entry = (DATA.archive.repos || []).find(e => e.repo === relOpen) || {};
+    const record = {
+        repo: relOpen,
+        decision: relDraft.decision,
+        reason: document.getElementById('relReason').value.trim(),
+        tags: document.getElementById('relTags').value.split(',').map(s => s.trim()).filter(Boolean),
+        note: document.getElementById('relNote').value.trim(),
+        scan: entry.scan || { ranAt: '', findings: null },
+        decidedAt: new Date().toISOString(),
+    };
+    msg.textContent = 'Speichern …';
+    try {
+        await relDb.doc('releases/' + docId(relOpen)).set(record);
+        msg.textContent = 'Gespeichert.';
+        relState.set(relOpen, record);
+        paintRow(relOpen);
+    } catch (err) {
+        msg.textContent = 'Nicht gespeichert: ' + (err && err.message ? err.message : 'unbekannter Fehler');
+    }
+}
+
+let relDownloads = null;   // Download-Namespace des Artefakts, sobald verfuegbar
+
+async function download(name, text) {
+    // Im Artefakt-Viewer wirkt ein gewoehnlicher Download-Link nicht; dort geht es nur ueber
+    // die downloads-Capability. Lokal geoeffnet gibt es die nicht — dann der normale Weg.
+    if (relDownloads) {
+        try { await relDownloads.save({ filename: name, data: text }); return; }
+        catch (err) { /* abgelehnt oder fehlgeschlagen: unten der Fallback */ }
+    }
+    const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+    const a = document.createElement('a');
+    a.href = url; a.download = name; a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function wireArchive() {
+    const body = document.getElementById('archBody');
+    if (!body) return;
+
+    body.addEventListener('click', e => {
+        const row = e.target.closest('tr[data-repo]');
+        if (row) openRelease(row.dataset.repo);
+    });
+
+    document.getElementById('archFilter').addEventListener('input', e => {
+        const q = e.target.value.toLowerCase();
+        body.querySelectorAll('tr[data-repo]').forEach(r =>
+            r.style.display = r.dataset.repo.toLowerCase().includes(q) ? '' : 'none');
+    });
+
+    document.querySelectorAll('[data-dl]').forEach(b => b.addEventListener('click', () => {
+        if (b.dataset.dl === 'catalog') download('catalog.json', JSON.stringify(DATA.archive, null, 2));
+        else download('sessions.json', JSON.stringify({ sessions: DATA.sessions }, null, 2));
+    }));
+
+    const modal = document.getElementById('relModal');
+    modal.addEventListener('click', e => {
+        if (e.target === modal) closeRelease();
+        if (e.target.id === 'relClose') closeRelease();
+        if (e.target.id === 'relSave') saveRelease();
+        if (e.target.dataset && e.target.dataset.dec) { relDraft.decision = e.target.dataset.dec; paintChoice(); }
+    });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && relOpen) closeRelease(); });
+}
+
+async function initArchiveDb() {
+    const state = document.getElementById('archDbState');
+    if (!state) return;
+    // Zeitlich begrenzen: ohne Antwort bleibt der Abschnitt lesbar statt ewig "laedt".
+    const timer = setTimeout(() => {
+        if (!relDb) state.lastChild.textContent = 'Datenbank nicht verfügbar — Entscheidungen lassen sich hier nicht speichern.';
+    }, 10000);
+
+    const haveClaude = typeof claude !== 'undefined' && claude.use;
+    if (haveClaude) claude.use('downloads').then(d => { relDownloads = d; });
+    const db = haveClaude ? await claude.use('db') : null;
+    clearTimeout(timer);
+    if (!db) {
+        state.lastChild.textContent = 'Datenbank nicht verfügbar — Entscheidungen lassen sich hier nicht speichern.';
+        return;
+    }
+    relDb = db;
+    // Eine Subscription fuer die ganze Collection; betroffene Zeilen werden einzeln nachgezogen.
+    db.collection('releases').onSnapshot(snap => {
+        snap.docs.forEach(doc => {
+            const data = doc.data();
+            if (data && data.repo) { relState.set(data.repo, data); paintRow(data.repo); }
+        });
+        const n = relState.size;
+        state.lastChild.textContent = n
+            ? `${n} Entscheidung(en) gespeichert — Claude setzt sie beim nächsten Lauf um.`
+            : 'Datenbank verbunden. Noch keine Entscheidung getroffen.';
+    }, err => {
+        state.lastChild.textContent = 'Datenbank-Fehler: ' + (err && err.message ? err.message : 'unbekannt');
+    });
+}
+
+/* ═══════════ Boot ═══════════ */
+function renderEmpty() {
+    app.innerHTML = `<div class="empty">
+        <h2 style="justify-content:center">Keine Session-Daten gefunden</h2>
+        <p>Erzeuge <code>sessions-data.js</code> aus deinen echten Claude-Code-Transkripten:</p>
+        <code>python3 scripts/scan-claude-sessions.py</code>
+        <div class="note">Der Scanner liest <code>~/.claude/projects/&lt;projekt&gt;/&lt;sessionId&gt;.jsonl</code>
+        und korreliert jede Session mit den Branches und Commits ihres Repos.<br>
+        Es werden keine Nachrichteninhalte übernommen — nur Metadaten und der erste Prompt als Titel.</div>
+    </div>`;
+}
+
+if (!DATA || !DATA.sessions) {
+    renderEmpty();
+} else {
+    document.getElementById('genAt').textContent = 'Stand: ' + fmtDate(DATA.generatedAt, true);
+    app.innerHTML = renderStats(DATA) + renderTimeline(DATA) + renderSessions(DATA) + renderGit(DATA)
+                  + renderArchive(DATA);
+    wireArchive();
+    initArchiveDb();
+
+    app.addEventListener('mousemove', e => {
+        const bar = e.target.closest('[data-tip]');
+        if (bar) showTip(bar.dataset.tip, e); else hideTip();
+    });
+    app.addEventListener('mouseleave', hideTip);
+}
+</script>
+</body>
+</html>
