@@ -252,3 +252,40 @@ gelangt — das ist geprueft — aber er stand im Klartext in einem Chat.
 4. Aus der urspruenglichen Mission unerledigt, weil von hier **nicht pruefbar**: VPS-Dienste,
    Odysseus/LLM-Adapter gegen echte Endpunkte, Supabase-Datenmodell, Ollama-Absicherung.
    Das braucht eine Session **auf** der jeweiligen Maschine.
+
+---
+
+## Archiv DEVKiTZ-Archive — Stand 24.12.2026
+
+Gebaut und geprüft (nichts davon wirkt nach außen):
+
+| Teil | Datei | Stand |
+|---|---|---|
+| Katalog | `scripts/build-archive-catalog.py` → `archive/catalog.json` | 16 Projekte, 553 Commits, 49 Sessions |
+| Session-Export | `scripts/export-sessions-json.py` → `archive/sessions.json` | 49 Metadatensätze, kein Nachrichtentext |
+| Secret-Scan | `scripts/scan-before-publish.sh` | 16/16 geprüft, **0 Zugangsdaten**, 109 Mailadressen |
+| Spiegel-Klone | `scripts/mirror-to-org.sh fetch` → `/home/user/mirror-src` | 15 vollständige `--mirror`-Klone, 274 MB |
+| Präsentation | `scripts/build-presentation.py` → `archive/presentation/` | 16 READMEs + ARCHIVE.json + Org-Profil |
+| Freigabe-Steuerung | Archiv-Abschnitt im Monitor, Artifact-Datenbank `releases` | Pop-up je Projekt, Scan-Sperre aktiv |
+
+### Was die Spiegelung blockiert
+
+`gh api orgs/...` wird in dieser Session abgewiesen: *„sessions are bound to their configured
+repositories. Use repository-scoped endpoints."* Organisationen und Repos lassen sich von hier
+also **nicht anlegen** — weder die Org noch die 16 Ziel-Repos.
+
+Was du tun musst, damit Schritt 5 laufen kann:
+1. `github.com/organizations/new` → Organisation `DEVKiTZ-Archive`
+2. Je Projekt ein leeres **privates** Repo mit demselben Namen (Liste: `scripts/archive-repos.txt`)
+3. Die Claude-GitHub-App auf der neuen Organisation installieren
+
+Danach: `./scripts/mirror-to-org.sh push --ja 7IKED/LEETED-BRAND-SUITE` als Test, dann der Rest.
+Das Skript spiegelt nur Projekte, deren Scan sauber ist, und zählt danach die Refs auf beiden
+Seiten gegen.
+
+### Mailadressen im Code (keine Sperre, aber anzusehen)
+
+Die meisten sind Platzhalter (`you@gmail.com`, `boss@company.com`) oder Autoren von Bibliotheken.
+Echte Adressen stehen in `DEVTKITS/DkZ` (deine eigene), `7IKED/LEETED-BRAND-SUITE` und
+`DkZ-DEVKiTZ/dkz-second-brain`. Solange die Spiegel privat sind, ist das kein Leck — vor einer
+öffentlichen Freigabe ist es eins.
