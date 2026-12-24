@@ -131,13 +131,22 @@ def link_branches(sessions, repos):
 
     linked = 0
     for repo in repos:
+        repo_name = repo.get("name", "")
         for branch in repo.get("branches", []):
             name = branch.get("name", "")
             for suffix, session in by_suffix.items():
                 if name.endswith(suffix) and not session.get("branch"):
                     session["branch"] = name
-                    session["repo"] = repo.get("name", "")
+                    session["repo"] = repo_name
                     linked += 1
+                    break
+
+    # Sessions, deren Branch aus dem Transkript stammt, kennen ihn, aber nicht das Repo dazu.
+    for session in sessions:
+        if session.get("branch") and not session.get("repo"):
+            for repo in repos:
+                if any(b.get("name") == session["branch"] for b in repo.get("branches", [])):
+                    session["repo"] = repo.get("name", "")
                     break
     return linked
 

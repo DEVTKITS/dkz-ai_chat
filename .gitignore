@@ -8,3 +8,7 @@ session-monitor/sessions-data.js
 
 # Kontoliste der Sessions: enthaelt Titel und Notizen aller Chats
 session-monitor/account-sessions.json
+# Erzeugte Archivdaten: Katalog, Session-Export, Scanergebnisse, Projektseiten.
+# Enthalten Session-Titel, lokale Pfade und Zaehlungen aus den Scans — wie sessions-data.js
+# werden sie bei Bedarf neu erzeugt, statt im Repo zu liegen.
+archive/

@@ -85,6 +85,49 @@ h2::after { content:''; flex:1; height:1px; background:var(--border) }
 .chip-st-REVIEW_READY { background:rgba(68,136,255,.14); color:var(--blue) }
 .chip-st-COMPLETED { background:rgba(255,255,255,.07); color:var(--muted) }
 .chip-st-FAILED { background:rgba(250,30,78,.16); color:var(--accent) }
+/* --- Archiv-Abschnitt: liegt unter dem Dashboard und laesst dessen Stile unberuehrt --- */
+.arch-bar { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-bottom:12px }
+.arch-bar input { flex:1; min-width:180px; background:rgba(255,255,255,.04); border:1px solid var(--border);
+    color:var(--text); border-radius:7px; padding:7px 10px; font:inherit; font-size:.76rem }
+.arch-bar button { background:rgba(255,255,255,.05); border:1px solid var(--border); color:var(--text);
+    border-radius:7px; padding:7px 12px; font:inherit; font-size:.72rem; cursor:pointer }
+.arch-bar button:hover { background:rgba(255,255,255,.1) }
+.arch-tbl { width:100%; border-collapse:collapse; font-size:.74rem }
+.arch-tbl th { text-align:left; font-weight:600; color:var(--muted); font-size:.66rem;
+    text-transform:uppercase; letter-spacing:.06em; padding:6px 8px; border-bottom:1px solid var(--border) }
+.arch-tbl td { padding:8px; border-bottom:1px solid rgba(255,255,255,.04); vertical-align:middle }
+.arch-tbl tr[data-repo] { cursor:pointer }
+.arch-tbl tr[data-repo]:hover td { background:rgba(255,255,255,.035) }
+.arch-tbl .num { font-family:var(--mono); color:var(--muted); text-align:right; white-space:nowrap }
+.arch-repo { font-family:var(--mono); color:var(--text) }
+.dot { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:6px; vertical-align:0 }
+.d-privat { background:#55555f } .d-freigeben { background:var(--green) }
+.d-zurueck { background:var(--yellow) } .d-offen { background:transparent; box-shadow:inset 0 0 0 1.5px var(--border) }
+.modal { position:fixed; inset:0; background:rgba(0,0,0,.72); display:none; align-items:center;
+    justify-content:center; padding:20px; z-index:50 }
+.modal.open { display:flex }
+.modal-box { background:var(--card); border:1px solid var(--border); border-radius:14px; width:min(620px,100%);
+    max-height:86vh; overflow:auto; padding:22px }
+.modal-box h3 { margin:0 0 4px; font-size:1rem }
+.modal-box .sub { font-family:var(--mono); font-size:.7rem; color:var(--muted); margin-bottom:16px }
+.modal-box label { display:block; font-size:.68rem; text-transform:uppercase; letter-spacing:.06em;
+    color:var(--muted); margin:14px 0 6px }
+.modal-box textarea, .modal-box input[type=text] { width:100%; background:rgba(255,255,255,.04);
+    border:1px solid var(--border); color:var(--text); border-radius:7px; padding:8px 10px; font:inherit;
+    font-size:.76rem; resize:vertical }
+.choice { display:flex; gap:8px; flex-wrap:wrap }
+.choice button { flex:1; min-width:120px; background:rgba(255,255,255,.04); border:1px solid var(--border);
+    color:var(--muted); border-radius:8px; padding:9px; font:inherit; font-size:.74rem; cursor:pointer }
+.choice button.on { border-color:var(--accent); color:var(--text); background:rgba(250,30,78,.12) }
+.choice button:disabled { opacity:.4; cursor:not-allowed }
+.modal-foot { display:flex; gap:10px; align-items:center; margin-top:20px }
+.modal-foot .save { background:var(--accent); border:none; color:#fff; border-radius:8px; padding:9px 18px;
+    font:inherit; font-size:.76rem; font-weight:600; cursor:pointer }
+.modal-foot .close { background:none; border:1px solid var(--border); color:var(--muted); border-radius:8px;
+    padding:9px 14px; font:inherit; font-size:.76rem; cursor:pointer }
+.modal-foot .state { font-size:.7rem; color:var(--muted); margin-left:auto }
+.warn { background:rgba(255,184,0,.1); border:1px solid rgba(255,184,0,.3); color:var(--yellow);
+    border-radius:8px; padding:9px 11px; font-size:.72rem; line-height:1.5; margin-top:12px }
 .card .title { font-size:.84rem; font-weight:600; color:var(--text); margin:8px 0 2px; line-height:1.35 }
 .card .note { font-size:.7rem; color:var(--muted); line-height:1.45; margin-bottom:4px }
 
@@ -130,6 +173,7 @@ h2::after { content:''; flex:1; height:1px; background:var(--border) }
 <div id="tip"></div>
 
 <script src="sessions-data.js" onerror="window.__dataMissing=true"></script>
+<div class="modal" id="relModal"><div class="modal-box" id="relBox"></div></div>
 <script>
 const DATA = window.DKZ_SESSIONS || null;
 const app = document.getElementById('app');
@@ -413,6 +457,263 @@ function renderGit(d) {
         (Zuordnung über das <code>gitBranch</code>-Feld der Transkripte). ● = aktueller Branch.</div></div>`;
 }
 
+/* ═══════════ Archiv: Freigabe-Steuerung ═══════════
+   Liegt unter dem Dashboard und laesst alles darueber unveraendert.
+
+   Die Seite kann selbst nichts bei GitHub umstellen — sie haelt nur fest, was entschieden wurde.
+   Gespeichert wird je Projekt ein Dokument in der Collection "releases"; Claude liest das und
+   vollzieht es. Ohne Datenbank (abgemeldet, Seite nur lokal geoeffnet) bleibt der Abschnitt
+   lesbar, die Schalter sind dann deaktiviert. */
+
+const DECISIONS = {
+    privat:     { label: 'privat halten', cls: 'd-privat' },
+    freigeben:  { label: 'freigeben',     cls: 'd-freigeben' },
+    zurueck:    { label: 'zurückgehalten',cls: 'd-zurueck' },
+};
+const docId = repo => repo.replace(/[^A-Za-z0-9._-]+/g, '~');
+
+let relDb = null;          // Datenbank-Namespace, sobald verfuegbar
+let relState = new Map();  // repo -> gespeicherte Entscheidung
+let relOpen = null;        // gerade offenes Repo
+let relDraft = null;       // Entwurf im Pop-up
+
+function scanBlocked(entry) {
+    const scan = entry.scan || {};
+    if (scan.findings === null || scan.findings === undefined) return 'Secret-Scan ist für dieses Projekt noch nicht gelaufen.';
+    if (scan.findings > 0) return `Secret-Scan meldet ${scan.findings} Zugangsdaten-Treffer.`;
+    return '';
+}
+
+// Mailadressen sperren nichts: in einem privaten Spiegel sind sie kein Leck. Vor einer
+// oeffentlichen Freigabe will man sie aber gesehen haben, also stehen sie im Pop-up.
+function scanNote(entry) {
+    const scan = entry.scan || {};
+    if (scan.findings === null || scan.findings === undefined) return '';
+    const when = scan.ranAt ? fmtDate(scan.ranAt) : 'unbekannt';
+    const pii = scan.pii || 0;
+    return `Scan vom ${when}: keine Zugangsdaten` + (pii
+        ? `, aber ${pii} Mailadresse(n) im Code — vor einer öffentlichen Freigabe ansehen.`
+        : ', keine Mailadressen.');
+}
+
+function renderArchive(d) {
+    const a = d.archive;
+    if (!a || !a.repos || !a.repos.length) return '';
+    const c = a.counts || {};
+
+    const rows = a.repos.map(e => `
+        <tr data-repo="${esc(e.repo)}">
+            <td><span class="dot d-offen" data-dot="${esc(e.repo)}"></span><span class="arch-repo">${esc(e.repo)}</span></td>
+            <td class="num">${e.branches}</td>
+            <td class="num">${e.commits}</td>
+            <td class="num">${esc(e.lastCommit ? fmtDate(e.lastCommit) : '—')}</td>
+            <td class="num">${e.sessions.length || '—'}</td>
+            <td data-state="${esc(e.repo)}" style="color:var(--muted)">noch nicht entschieden</td>
+            <td style="color:${scanBlocked(e) ? 'var(--yellow)' : 'var(--green)'}">${
+                esc(scanBlocked(e) ? 'ungeprüft' : 'keine Zugangsdaten' + ((e.scan||{}).pii ? ` · ${e.scan.pii} Mail` : ''))}</td>
+            <td style="color:var(--muted)">${esc(e.mirrored || 'noch nicht gespiegelt')}</td>
+        </tr>`).join('');
+
+    const gaps = (a.gaps || []).map(g => `<li>${esc(g)}</li>`).join('');
+
+    return `<h2>📦 Archiv — Freigabe und Übernahme</h2>
+    <div class="panel">
+        <div class="arch-bar">
+            <input id="archFilter" type="text" placeholder="Projekt suchen …" autocomplete="off">
+            <button data-dl="catalog">catalog.json</button>
+            <button data-dl="sessions">sessions.json</button>
+        </div>
+        <table class="arch-tbl">
+            <thead><tr>
+                <th>Projekt</th><th class="num">Branches</th><th class="num">Commits</th>
+                <th class="num">Letzte Änderung</th><th class="num">Sessions</th>
+                <th>Freigabe</th><th>Scan</th><th>Spiegel</th>
+            </tr></thead>
+            <tbody id="archBody">${rows}</tbody>
+        </table>
+        <div class="note" id="archDbState">Ziel: <code>${esc(a.org || 'Organisation noch nicht angelegt')}</code>
+            · Drive: <code>${esc(a.drive || '—')}</code>
+            · ${c.sessionsWithTranscript || 0} von ${c.sessions || 0} Sessions mit vollem Verlauf
+            <br>Datenbank wird geladen …</div>
+        <div class="note"><b>Was hier noch fehlt:</b><ul style="margin:6px 0 0 16px;padding:0">${gaps}</ul></div>
+    </div>`;
+}
+
+function paintRow(repo) {
+    const saved = relState.get(repo);
+    const dot = document.querySelector(`[data-dot="${CSS.escape(repo)}"]`);
+    const cell = document.querySelector(`[data-state="${CSS.escape(repo)}"]`);
+    if (!dot || !cell) return;
+    const info = saved && DECISIONS[saved.decision];
+    dot.className = 'dot ' + (info ? info.cls : 'd-offen');
+    cell.textContent = info ? info.label : 'noch nicht entschieden';
+    cell.style.color = info ? 'var(--text)' : 'var(--muted)';
+}
+
+function openRelease(repo) {
+    const entry = (DATA.archive.repos || []).find(e => e.repo === repo);
+    if (!entry) return;
+    relOpen = repo;
+    const saved = relState.get(repo) || {};
+    relDraft = {
+        decision: saved.decision || 'privat',
+        reason: saved.reason || '',
+        tags: (saved.tags || []).join(', '),
+        note: saved.note || '',
+    };
+    const blocked = scanBlocked(entry);
+    const sessions = (entry.sessionIds || []).map((id, i) =>
+        `<a href="https://claude.ai/code/${encodeURIComponent(id)}" target="_blank" rel="noopener"
+            class="chip chip-branch">${esc(entry.sessions[i] || id)}</a>`).join(' ') || '<span style="color:var(--muted)">keine zugeordnet</span>';
+
+    document.getElementById('relBox').innerHTML = `
+        <h3>${esc(entry.repo)}</h3>
+        <div class="sub">${entry.branches} Branches · ${entry.commits} Commits ·
+            Ziel: ${esc(entry.target || 'Organisation noch nicht angelegt')}</div>
+
+        <label>Freigabe</label>
+        <div class="choice">
+            ${Object.entries(DECISIONS).map(([k, v]) => `<button data-dec="${k}"
+                ${k === 'freigeben' && blocked ? 'disabled' : ''}>${esc(v.label)}</button>`).join('')}
+        </div>
+        ${blocked ? `<div class="warn">Freigabe gesperrt: ${esc(blocked)}
+            Erst scannen, dann entscheiden — ein übersehener Schlüssel ist teurer als ein Blick.</div>` : ''}
+        ${!blocked && scanNote(entry) ? `<div class="note" style="margin-top:12px">${esc(scanNote(entry))}</div>` : ''}
+
+        <label>Begründung</label>
+        <textarea id="relReason" rows="2" placeholder="Warum so?"></textarea>
+        <label>Tags</label>
+        <input id="relTags" type="text" placeholder="z. B. DkZ, anbietbar, Prototyp">
+        <label>Notiz</label>
+        <textarea id="relNote" rows="2"></textarea>
+        <label>Verknüpfte Sessions</label>
+        <div>${sessions}</div>
+
+        <div class="modal-foot">
+            <button class="save" id="relSave">Speichern</button>
+            <button class="close" id="relClose">Schließen</button>
+            <span class="state" id="relMsg">${relDb ? '' : 'Nur lesbar — keine Datenbank verfügbar'}</span>
+        </div>`;
+
+    document.getElementById('relReason').value = relDraft.reason;
+    document.getElementById('relTags').value = relDraft.tags;
+    document.getElementById('relNote').value = relDraft.note;
+    if (!relDb) document.getElementById('relSave').disabled = true;
+    paintChoice();
+    document.getElementById('relModal').classList.add('open');
+}
+
+function paintChoice() {
+    document.querySelectorAll('#relBox [data-dec]').forEach(b =>
+        b.classList.toggle('on', b.dataset.dec === relDraft.decision));
+}
+
+function closeRelease() {
+    document.getElementById('relModal').classList.remove('open');
+    relOpen = null;
+}
+
+async function saveRelease() {
+    if (!relDb || !relOpen) return;
+    const msg = document.getElementById('relMsg');
+    const entry = (DATA.archive.repos || []).find(e => e.repo === relOpen) || {};
+    const record = {
+        repo: relOpen,
+        decision: relDraft.decision,
+        reason: document.getElementById('relReason').value.trim(),
+        tags: document.getElementById('relTags').value.split(',').map(s => s.trim()).filter(Boolean),
+        note: document.getElementById('relNote').value.trim(),
+        scan: entry.scan || { ranAt: '', findings: null },
+        decidedAt: new Date().toISOString(),
+    };
+    msg.textContent = 'Speichern …';
+    try {
+        await relDb.doc('releases/' + docId(relOpen)).set(record);
+        msg.textContent = 'Gespeichert.';
+        relState.set(relOpen, record);
+        paintRow(relOpen);
+    } catch (err) {
+        msg.textContent = 'Nicht gespeichert: ' + (err && err.message ? err.message : 'unbekannter Fehler');
+    }
+}
+
+let relDownloads = null;   // Download-Namespace des Artefakts, sobald verfuegbar
+
+async function download(name, text) {
+    // Im Artefakt-Viewer wirkt ein gewoehnlicher Download-Link nicht; dort geht es nur ueber
+    // die downloads-Capability. Lokal geoeffnet gibt es die nicht — dann der normale Weg.
+    if (relDownloads) {
+        try { await relDownloads.save({ filename: name, data: text }); return; }
+        catch (err) { /* abgelehnt oder fehlgeschlagen: unten der Fallback */ }
+    }
+    const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+    const a = document.createElement('a');
+    a.href = url; a.download = name; a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function wireArchive() {
+    const body = document.getElementById('archBody');
+    if (!body) return;
+
+    body.addEventListener('click', e => {
+        const row = e.target.closest('tr[data-repo]');
+        if (row) openRelease(row.dataset.repo);
+    });
+
+    document.getElementById('archFilter').addEventListener('input', e => {
+        const q = e.target.value.toLowerCase();
+        body.querySelectorAll('tr[data-repo]').forEach(r =>
+            r.style.display = r.dataset.repo.toLowerCase().includes(q) ? '' : 'none');
+    });
+
+    document.querySelectorAll('[data-dl]').forEach(b => b.addEventListener('click', () => {
+        if (b.dataset.dl === 'catalog') download('catalog.json', JSON.stringify(DATA.archive, null, 2));
+        else download('sessions.json', JSON.stringify({ sessions: DATA.sessions }, null, 2));
+    }));
+
+    const modal = document.getElementById('relModal');
+    modal.addEventListener('click', e => {
+        if (e.target === modal) closeRelease();
+        if (e.target.id === 'relClose') closeRelease();
+        if (e.target.id === 'relSave') saveRelease();
+        if (e.target.dataset && e.target.dataset.dec) { relDraft.decision = e.target.dataset.dec; paintChoice(); }
+    });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && relOpen) closeRelease(); });
+}
+
+async function initArchiveDb() {
+    const state = document.getElementById('archDbState');
+    if (!state) return;
+    // Zeitlich begrenzen: ohne Antwort bleibt der Abschnitt lesbar statt ewig "laedt".
+    const timer = setTimeout(() => {
+        if (!relDb) state.lastChild.textContent = 'Datenbank nicht verfügbar — Entscheidungen lassen sich hier nicht speichern.';
+    }, 10000);
+
+    const haveClaude = typeof claude !== 'undefined' && claude.use;
+    if (haveClaude) claude.use('downloads').then(d => { relDownloads = d; });
+    const db = haveClaude ? await claude.use('db') : null;
+    clearTimeout(timer);
+    if (!db) {
+        state.lastChild.textContent = 'Datenbank nicht verfügbar — Entscheidungen lassen sich hier nicht speichern.';
+        return;
+    }
+    relDb = db;
+    // Eine Subscription fuer die ganze Collection; betroffene Zeilen werden einzeln nachgezogen.
+    db.collection('releases').onSnapshot(snap => {
+        snap.docs.forEach(doc => {
+            const data = doc.data();
+            if (data && data.repo) { relState.set(data.repo, data); paintRow(data.repo); }
+        });
+        const n = relState.size;
+        state.lastChild.textContent = n
+            ? `${n} Entscheidung(en) gespeichert — Claude setzt sie beim nächsten Lauf um.`
+            : 'Datenbank verbunden. Noch keine Entscheidung getroffen.';
+    }, err => {
+        state.lastChild.textContent = 'Datenbank-Fehler: ' + (err && err.message ? err.message : 'unbekannt');
+    });
+}
+
 /* ═══════════ Boot ═══════════ */
 function renderEmpty() {
     app.innerHTML = `<div class="empty">
@@ -429,7 +730,10 @@ if (!DATA || !DATA.sessions) {
     renderEmpty();
 } else {
     document.getElementById('genAt').textContent = 'Stand: ' + fmtDate(DATA.generatedAt, true);
-    app.innerHTML = renderStats(DATA) + renderTimeline(DATA) + renderSessions(DATA) + renderGit(DATA);
+    app.innerHTML = renderStats(DATA) + renderTimeline(DATA) + renderSessions(DATA) + renderGit(DATA)
+                  + renderArchive(DATA);
+    wireArchive();
+    initArchiveDb();
 
     app.addEventListener('mousemove', e => {
         const bar = e.target.closest('[data-tip]');
